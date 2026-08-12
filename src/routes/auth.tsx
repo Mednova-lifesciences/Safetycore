@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import logoAsset from "@/assets/mednova-logo.png.asset.json";
+import safetyCoreLogo from "@/assets/safetycore-logo.png";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -62,7 +62,7 @@ function AuthPage() {
     <div className="signin-overlay">
       <div className="signin-card">
         <div className="signin-brand">
-          <img src={logoAsset.url} alt="MedNova Lifesciences" className="brand-logo" />
+          <img src={safetyCoreLogo} alt="SafetyCore" className="brand-logo" />
           <span className="brand-name">SafetyCore</span>
         </div>
         <h2>Sign in to continue</h2>

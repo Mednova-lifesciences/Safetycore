@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import logoAsset from "@/assets/mednova-logo.png.asset.json";
+import safetyCoreLogo from "@/assets/safetycore-logo.png";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -64,7 +64,7 @@ function Landing() {
       <header className="mk-header">
         <div className="mk-wrap" style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
           <div className="brand" style={{ padding: 0 }}>
-            <img src={logoAsset.url} alt="MedNova Lifesciences" className="brand-logo" />
+            <img src={safetyCoreLogo} alt="SafetyCore" className="brand-logo" />
           </div>
           <Link to="/auth" className="btn">
             Sign in
