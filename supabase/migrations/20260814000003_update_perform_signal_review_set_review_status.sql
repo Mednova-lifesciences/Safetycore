@@ -23,12 +23,16 @@ BEGIN
   END IF;
 
   IF p_candidate_id IS NOT NULL THEN
-    SELECT * INTO v_candidate FROM public.signal_candidates WHERE id = p_candidate_id;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Candidate not found'; END IF;
+    v_candidate := (
+      SELECT * FROM public.signal_candidates WHERE id = p_candidate_id
+    );
+    IF v_candidate IS NULL THEN RAISE EXCEPTION 'Candidate not found'; END IF;
     v_org := v_candidate.org_id;
   ELSIF p_signal_id IS NOT NULL THEN
-    SELECT * INTO v_signal FROM public.signals WHERE id = p_signal_id;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Signal not found'; END IF;
+    v_signal := (
+      SELECT * FROM public.signals WHERE id = p_signal_id
+    );
+    IF v_signal IS NULL THEN RAISE EXCEPTION 'Signal not found'; END IF;
     v_org := v_signal.org_id;
   ELSE
     RAISE EXCEPTION 'Either p_signal_id or p_candidate_id must be provided';
@@ -38,7 +42,7 @@ BEGIN
     RAISE EXCEPTION 'Manager role required to perform review actions';
   END IF;
 
-  PERFORM public.set_config('application.name', 'perform_signal_review');
+  -- Note: removed call to public.set_config for compatibility with target DB
 
   BEGIN
     IF lower(p_action) = 'confirm_candidate' THEN
@@ -63,8 +67,12 @@ BEGIN
 
       -- Record review
       INSERT INTO public.signal_reviews(signal_id, org_id, decision, notes, reviewer_id, created_at)
-      VALUES (v_new_signal_id, v_org, 'Confirmed Candidate', p_notes, v_uid, now())
-      RETURNING id INTO v_review_id;
+      VALUES (v_new_signal_id, v_org, 'Confirmed Candidate', p_notes, v_uid, now());
+      v_review_id := (
+        SELECT id FROM public.signal_reviews
+        WHERE signal_id = v_new_signal_id AND reviewer_id = v_uid AND decision = 'Confirmed Candidate'
+        ORDER BY created_at DESC LIMIT 1
+      );
 
       -- Audit event
       INSERT INTO public.case_audit_events(org_id, entity, entity_id, action, actor_id, actor_name, metadata, created_at)
@@ -82,7 +90,12 @@ BEGIN
       -- Mark candidate as refuted (do not create signal)
       UPDATE public.signal_candidates SET review_status = 'Refuted', updated_at = now() WHERE id = p_candidate_id;
       INSERT INTO public.signal_reviews(signal_id, org_id, decision, notes, reviewer_id, created_at)
-      VALUES (NULL, v_org, 'Refuted Candidate', p_notes, v_uid, now()) RETURNING id INTO v_review_id;
+      VALUES (NULL, v_org, 'Refuted Candidate', p_notes, v_uid, now());
+      v_review_id := (
+        SELECT id FROM public.signal_reviews
+        WHERE org_id = v_org AND reviewer_id = v_uid AND decision = 'Refuted Candidate'
+        ORDER BY created_at DESC LIMIT 1
+      );
 
       INSERT INTO public.case_audit_events(org_id, entity, entity_id, action, actor_id, actor_name, metadata, created_at)
       VALUES (v_org, 'signal_candidate', p_candidate_id, 'Candidate refuted', v_uid, (SELECT full_name FROM public.profiles WHERE id = v_uid), jsonb_build_object('notes', p_notes), now());
@@ -90,8 +103,10 @@ BEGIN
       RETURN jsonb_build_object('status','ok','action','refute_candidate','review_id',v_review_id);
 
     ELSIF lower(p_action) IN ('transition_signal') THEN
-      SELECT * INTO v_signal FROM public.signals WHERE id = p_signal_id;
-      IF NOT FOUND THEN RAISE EXCEPTION 'Signal not found'; END IF;
+      v_signal := (
+        SELECT * FROM public.signals WHERE id = p_signal_id
+      );
+      IF v_signal IS NULL THEN RAISE EXCEPTION 'Signal not found'; END IF;
       v_prev_status := v_signal.status;
       DECLARE v_target text := p_notes; BEGIN END;
       IF v_target IS NULL THEN RAISE EXCEPTION 'Target state required in p_notes'; END IF;
@@ -118,7 +133,12 @@ BEGIN
 
       UPDATE public.signals SET status = v_target, updated_at = now() WHERE id = p_signal_id;
       INSERT INTO public.signal_reviews(signal_id, org_id, decision, notes, reviewer_id, created_at)
-      VALUES (p_signal_id, v_org, concat('Transition: ', v_prev_status, ' -> ', v_target), p_notes, v_uid, now()) RETURNING id INTO v_review_id;
+      VALUES (p_signal_id, v_org, concat('Transition: ', v_prev_status, ' -> ', v_target), p_notes, v_uid, now());
+      v_review_id := (
+        SELECT id FROM public.signal_reviews
+        WHERE signal_id = p_signal_id AND reviewer_id = v_uid AND decision LIKE 'Transition:%'
+        ORDER BY created_at DESC LIMIT 1
+      );
 
       INSERT INTO public.case_audit_events(org_id, entity, entity_id, action, actor_id, actor_name, metadata, created_at)
       VALUES (v_org, 'signal', p_signal_id, concat('Status changed ', v_prev_status, ' -> ', v_target), v_uid, (SELECT full_name FROM public.profiles WHERE id = v_uid), jsonb_build_object('previous_state', v_prev_status, 'new_state', v_target, 'notes', p_notes), now());

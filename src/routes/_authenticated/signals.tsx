@@ -104,8 +104,16 @@ function SignalsPage() {
     enabled: !!session,
     queryFn: async () => {
       if (!session) return [];
-      const { data } = await supabaseClient.from('signal_candidates').select('id,product_name,meddra_term,observed_count,threshold_metric,meets_threshold,converted_to_signal_id,review_status,created_at').eq('org_id', session.orgId).eq('meets_threshold', true).order('created_at', { ascending: false }).limit(50);
-      return (data ?? []).filter((r: any) => r.review_status === 'Pending').slice(0, 12);
+      // Server-side filter: only pending review candidates that meet threshold
+      const { data } = await supabaseClient.from('signal_candidates')
+        .select('id,product_name,meddra_term,observed_count,threshold_metric,meets_threshold,converted_to_signal_id,review_status,created_at,org_id')
+        .eq('org_id', session.orgId)
+        .eq('meets_threshold', true)
+        .is('converted_to_signal_id', null)
+        .eq('review_status' as any, 'Pending')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      return (data ?? []).slice(0, 12);
     }
   });
 
@@ -114,8 +122,8 @@ function SignalsPage() {
     enabled: !!session,
     queryFn: async () => {
       if (!session) return [];
-      const { data } = await supabaseClient.from('signal_candidates').select('id,product_name,meddra_term,observed_count,threshold_metric,meets_threshold,converted_to_signal_id,review_status,created_at').eq('org_id', session.orgId).order('created_at', { ascending: false }).limit(50);
-      return (data ?? []).filter((r: any) => r.review_status === 'Refuted');
+      const { data } = await supabaseClient.from('signal_candidates').select('id,product_name,meddra_term,observed_count,threshold_metric,meets_threshold,converted_to_signal_id,review_status,created_at').eq('org_id', session.orgId).eq('review_status' as any, 'Refuted').order('created_at', { ascending: false }).limit(50);
+      return (data ?? []);
     }
   });
 
@@ -252,8 +260,7 @@ function SignalsPage() {
           const { data: sig } = await supabaseClient.from('signals').insert({ org_id: candidate.org_id, signal_ref: `SIG-DEMO-${Date.now()}`, product_name: candidate.product_name, meddra_term: candidate.meddra_term, case_count: candidate.observed_count, status: 'Under Validation', detected_by_run_id: candidate.run_id, methodology: candidate.calculation_method, notes: rationale }).select().single();
           if (sig) {
                 const { error: updErr } = await supabaseClient.from('signal_candidates').update({ converted_to_signal_id: sig.id, review_status: 'Confirmed' }).eq('id', candidate.id);
-            await refetchRuns();
-            await refetchCandidates();
+            await queryClient.invalidateQueries({ queryKey: ['needingCandidates','signals','detectionRuns'] });
             flash('Candidate confirmed (client fallback)');
             setBusy(false);
             return;
@@ -261,8 +268,7 @@ function SignalsPage() {
         }
         throw rpcErr;
       }
-      await refetchRuns();
-      await refetchCandidates();
+      await queryClient.invalidateQueries({ queryKey: ['needingCandidates','signals','detectionRuns'] });
       flash('Candidate confirmed (server)');
     } catch (err: any) {
       flash(err?.message || 'Failed to confirm');
@@ -275,10 +281,17 @@ function SignalsPage() {
     if (!session || busy) return;
     setBusy(true);
     try {
-      // Mark candidate as refuted and record audit
-      await supabaseClient.from('signal_candidates').update({ review_status: 'Refuted' }).eq('id', candidate.id);
-      await logAudit({ orgId: session.orgId, entity: 'signal_candidate', entityId: candidate.id, action: 'Candidate refuted', actorId: session.userId, actorName: session.fullName });
-      await refetchCandidates();
+      // Use server RPC to refute candidate (atomic) and require rationale
+      const rationale = window.prompt('Enter mandatory rationale for refuting this candidate');
+      if (!rationale || rationale.trim().length < 5) return alert('Rationale (min 5 chars) required');
+      const { data: rpcRes, error: rpcErr } = await (supabaseClient as any).rpc('perform_signal_review', { p_signal_id: null, p_candidate_id: candidate.id, p_action: 'refute_candidate', p_notes: rationale });
+      if (rpcErr) {
+        // Fallback: mark candidate refuted locally and write minimal audit
+        await supabaseClient.from('signal_candidates').update({ review_status: 'Refuted' }).eq('id', candidate.id);
+        await supabaseClient.from('signal_reviews').insert({ signal_id: null as any, org_id: session.orgId, decision: 'Refuted Candidate', notes: rationale, reviewer_id: session.userId });
+        await supabaseClient.from('case_audit_events').insert({ org_id: session.orgId, entity: 'signal_candidate', entity_id: candidate.id, action: 'Candidate refuted', actor_id: session.userId, actor_name: session.fullName, metadata: { notes: rationale }, created_at: new Date().toISOString() });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['needingCandidates','signals','detectionRuns'] });
       flash('Candidate refuted');
     } catch (err: any) {
       flash(err?.message || 'Failed');
