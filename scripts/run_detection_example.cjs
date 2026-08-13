@@ -20,7 +20,7 @@ function loadEnv() {
 }
 
 async function main() {
-  const env = loadEnv();
+  const env = Object.assign({}, process.env, loadEnv());
   const SUPABASE_URL = env.SUPABASE_URL;
   const SUPABASE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -101,7 +101,7 @@ async function main() {
     groups[key].caseIds.push(c.id);
   }
 
-  const threshold = 3;
+  const threshold = env.MIN_CASE_THRESHOLD ? parseInt(env.MIN_CASE_THRESHOLD, 10) : 3;
   const candidates = Object.values(groups).filter((g) => g.caseIds.length >= threshold);
   console.log(`Found ${candidates.length} candidate groups (threshold ${threshold})`);
 
