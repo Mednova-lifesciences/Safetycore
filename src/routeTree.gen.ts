@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedCandidateRouteImport } from './routes/_authenticated/candidate'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedDuplicatesRouteImport } from './routes/_authenticated/duplicates'
 import { Route as AuthenticatedIntakeRouteImport } from './routes/_authenticated/intake'
 import { Route as AuthenticatedQmsRouteImport } from './routes/_authenticated/qms'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
@@ -35,9 +37,19 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedCandidateRoute = AuthenticatedCandidateRouteImport.update({
+  id: '/candidate',
+  path: '/candidate',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDuplicatesRoute = AuthenticatedDuplicatesRouteImport.update({
+  id: '/duplicates',
+  path: '/duplicates',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedIntakeRoute = AuthenticatedIntakeRouteImport.update({
@@ -80,7 +92,9 @@ const AuthenticatedCasesCaseIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/candidate': typeof AuthenticatedCandidateRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/duplicates': typeof AuthenticatedDuplicatesRoute
   '/intake': typeof AuthenticatedIntakeRoute
   '/qms': typeof AuthenticatedQmsRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -92,7 +106,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/candidate': typeof AuthenticatedCandidateRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/duplicates': typeof AuthenticatedDuplicatesRoute
   '/intake': typeof AuthenticatedIntakeRoute
   '/qms': typeof AuthenticatedQmsRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -106,7 +122,9 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/candidate': typeof AuthenticatedCandidateRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/duplicates': typeof AuthenticatedDuplicatesRoute
   '/_authenticated/intake': typeof AuthenticatedIntakeRoute
   '/_authenticated/qms': typeof AuthenticatedQmsRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
@@ -120,7 +138,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/candidate'
     | '/dashboard'
+    | '/duplicates'
     | '/intake'
     | '/qms'
     | '/reports'
@@ -132,7 +152,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/candidate'
     | '/dashboard'
+    | '/duplicates'
     | '/intake'
     | '/qms'
     | '/reports'
@@ -145,7 +167,9 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/candidate'
     | '/_authenticated/dashboard'
+    | '/_authenticated/duplicates'
     | '/_authenticated/intake'
     | '/_authenticated/qms'
     | '/_authenticated/reports'
@@ -184,11 +208,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/candidate': {
+      id: '/_authenticated/candidate'
+      path: '/candidate'
+      fullPath: '/candidate'
+      preLoaderRoute: typeof AuthenticatedCandidateRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/duplicates': {
+      id: '/_authenticated/duplicates'
+      path: '/duplicates'
+      fullPath: '/duplicates'
+      preLoaderRoute: typeof AuthenticatedDuplicatesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/intake': {
@@ -244,7 +282,9 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedCandidateRoute: typeof AuthenticatedCandidateRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedDuplicatesRoute: typeof AuthenticatedDuplicatesRoute
   AuthenticatedIntakeRoute: typeof AuthenticatedIntakeRoute
   AuthenticatedQmsRoute: typeof AuthenticatedQmsRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
@@ -255,7 +295,9 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedCandidateRoute: AuthenticatedCandidateRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedDuplicatesRoute: AuthenticatedDuplicatesRoute,
   AuthenticatedIntakeRoute: AuthenticatedIntakeRoute,
   AuthenticatedQmsRoute: AuthenticatedQmsRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,

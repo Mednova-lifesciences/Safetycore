@@ -242,6 +242,14 @@ export type Database = {
           response: string | null
           status: string
           updated_at: string
+          duplicate_of_case_id: string | null
+          duplicate_decision_by: string | null
+          duplicate_decision_at: string | null
+          duplicate_decision_notes: string | null
+          is_excluded: boolean
+          exclusion_reason: string | null
+          excluded_by: string | null
+          excluded_at: string | null
         }
         Insert: {
           case_id: string
@@ -255,6 +263,14 @@ export type Database = {
           response?: string | null
           status?: string
           updated_at?: string
+          duplicate_of_case_id?: string | null
+          duplicate_decision_by?: string | null
+          duplicate_decision_at?: string | null
+          duplicate_decision_notes?: string | null
+          is_excluded?: boolean
+          exclusion_reason?: string | null
+          excluded_by?: string | null
+          excluded_at?: string | null
         }
         Update: {
           case_id?: string
@@ -268,6 +284,14 @@ export type Database = {
           response?: string | null
           status?: string
           updated_at?: string
+          duplicate_of_case_id?: string | null
+          duplicate_decision_by?: string | null
+          duplicate_decision_at?: string | null
+          duplicate_decision_notes?: string | null
+          is_excluded?: boolean
+          exclusion_reason?: string | null
+          excluded_by?: string | null
+          excluded_at?: string | null
         }
         Relationships: [
           {
@@ -766,6 +790,16 @@ export type Database = {
           signal_ref: string
           status: Database["public"]["Enums"]["signal_status"]
           updated_at: string
+          detected_by_run_id?: string | null
+          methodology?: string | null
+          methodology_version?: string | null
+          statistical_result?: Json | null
+          confidence_interval_lower?: number | null
+          confidence_interval_upper?: number | null
+          prr_value?: number | null
+          ror_value?: number | null
+          confirmed_by?: string | null
+          confirmed_at?: string | null
         }
         Insert: {
           case_count?: number
@@ -783,6 +817,16 @@ export type Database = {
           signal_ref: string
           status?: Database["public"]["Enums"]["signal_status"]
           updated_at?: string
+          detected_by_run_id?: string | null
+          methodology?: string | null
+          methodology_version?: string | null
+          statistical_result?: Json | null
+          confidence_interval_lower?: number | null
+          confidence_interval_upper?: number | null
+          prr_value?: number | null
+          ror_value?: number | null
+          confirmed_by?: string | null
+          confirmed_at?: string | null
         }
         Update: {
           case_count?: number
@@ -800,6 +844,16 @@ export type Database = {
           signal_ref?: string
           status?: Database["public"]["Enums"]["signal_status"]
           updated_at?: string
+          detected_by_run_id?: string | null
+          methodology?: string | null
+          methodology_version?: string | null
+          statistical_result?: Json | null
+          confidence_interval_lower?: number | null
+          confidence_interval_upper?: number | null
+          prr_value?: number | null
+          ror_value?: number | null
+          confirmed_by?: string | null
+          confirmed_at?: string | null
         }
         Relationships: [
           {
@@ -814,6 +868,280 @@ export type Database = {
             columns: ["reviewed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      signal_detection_runs: {
+        Row: {
+          id: string
+          org_id: string
+          run_id: string
+          run_date: string
+          initiated_by: string
+          initiated_at: string
+          methodology: string
+          methodology_version: string | null
+          meddra_version: string | null
+          minimum_case_count: number
+          minimum_cell_count: number | null
+          statistical_threshold: string
+          analysis_period_start: string
+          analysis_period_end: string
+          case_status_filter: string | null
+          total_cases_available: number
+          included_case_count: number
+          excluded_case_count: number
+          excluded_duplicate_count: number | null
+          excluded_manual_count: number | null
+          signals_detected: number
+          status: string
+          error_message: string | null
+          calculation_time_ms: number | null
+          reviewed_by: string | null
+          reviewed_at: string | null
+          review_notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          org_id: string
+          run_id: string
+          run_date?: string
+          initiated_by: string
+          initiated_at?: string
+          methodology: string
+          methodology_version?: string | null
+          meddra_version?: string | null
+          minimum_case_count?: number
+          minimum_cell_count?: number | null
+          statistical_threshold: string
+          analysis_period_start: string
+          analysis_period_end: string
+          case_status_filter?: string | null
+          total_cases_available?: number
+          included_case_count?: number
+          excluded_case_count?: number
+          excluded_duplicate_count?: number | null
+          excluded_manual_count?: number | null
+          signals_detected?: number
+          status?: string
+          error_message?: string | null
+          calculation_time_ms?: number | null
+          reviewed_by?: string | null
+          reviewed_at?: string | null
+          review_notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          org_id?: string
+          run_id?: string
+          run_date?: string
+          initiated_by?: string
+          initiated_at?: string
+          methodology?: string
+          methodology_version?: string | null
+          meddra_version?: string | null
+          minimum_case_count?: number
+          minimum_cell_count?: number | null
+          statistical_threshold?: string
+          analysis_period_start?: string
+          analysis_period_end?: string
+          case_status_filter?: string | null
+          total_cases_available?: number
+          included_case_count?: number
+          excluded_case_count?: number
+          excluded_duplicate_count?: number | null
+          excluded_manual_count?: number | null
+          signals_detected?: number
+          status?: string
+          error_message?: string | null
+          calculation_time_ms?: number | null
+          reviewed_by?: string | null
+          reviewed_at?: string | null
+          review_notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signal_detection_runs_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      signal_candidates: {
+        Row: {
+          id: string
+          run_id: string
+          org_id: string
+          product_id: string | null
+          product_name: string
+          meddra_term: string
+          meddra_soc: string | null
+          observed_count: number
+          expected_count: number | null
+          serious_count: number | null
+          serious_percentage: number | null
+          outcome_distribution: Json | null
+          calculation_method: string
+          prr_value: number | null
+          prr_ci_lower: number | null
+          prr_ci_upper: number | null
+          ror_value: number | null
+          ror_ci_lower: number | null
+          ror_ci_upper: number | null
+          ic_value: number | null
+          meets_threshold: boolean
+          threshold_metric: string | null
+          supporting_case_ids: Json
+          case_count_in_period: number | null
+          case_count_all_time: number | null
+          analysis_period_start: string | null
+          analysis_period_end: string | null
+          is_recurrent: boolean | null
+          previous_signal_id: string | null
+          created_at: string
+          updated_at: string
+              converted_to_signal_id?: string | null
+        }
+        Insert: {
+          id?: string
+          run_id: string
+          org_id: string
+          product_id?: string | null
+          product_name: string
+          meddra_term: string
+          meddra_soc?: string | null
+          observed_count: number
+          expected_count?: number | null
+          serious_count?: number | null
+          serious_percentage?: number | null
+          outcome_distribution?: Json | null
+          calculation_method: string
+          prr_value?: number | null
+          prr_ci_lower?: number | null
+          prr_ci_upper?: number | null
+          ror_value?: number | null
+          ror_ci_lower?: number | null
+          ror_ci_upper?: number | null
+          ic_value?: number | null
+          meets_threshold?: boolean
+          threshold_metric?: string | null
+          supporting_case_ids?: Json
+          case_count_in_period?: number | null
+          case_count_all_time?: number | null
+          analysis_period_start?: string | null
+          analysis_period_end?: string | null
+          is_recurrent?: boolean | null
+          previous_signal_id?: string | null
+          review_status: string | null
+          created_at: string
+          updated_at: string
+        }
+        Update: {
+          id?: string
+          run_id?: string
+          org_id?: string
+          product_id?: string | null
+          product_name?: string
+          meddra_term?: string
+          meddra_soc?: string | null
+          observed_count?: number
+          expected_count?: number | null
+          serious_count?: number | null
+          serious_percentage?: number | null
+          outcome_distribution?: Json | null
+          calculation_method?: string
+          prr_value?: number | null
+          prr_ci_lower?: number | null
+          prr_ci_upper?: number | null
+          ror_value?: number | null
+          ror_ci_lower?: number | null
+          ror_ci_upper?: number | null
+          ic_value?: number | null
+          meets_threshold?: boolean
+          threshold_metric?: string | null
+          supporting_case_ids?: Json
+          case_count_in_period?: number | null
+          case_count_all_time?: number | null
+          analysis_period_start?: string | null
+          analysis_period_end?: string | null
+          is_recurrent?: boolean | null
+          previous_signal_id?: string | null
+          converted_to_signal_id?: string | null
+          review_status?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signal_candidates_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "signal_detection_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      signal_cases: {
+        Row: {
+          id: string
+          signal_id: string
+          case_id: string
+          org_id: string
+          included_at: string
+          included_by: string
+          case_number_at_inclusion: string | null
+          meddra_term_at_inclusion: string | null
+          meddra_version_at_inclusion: string | null
+          seriousness_at_inclusion: string | null
+          outcome_at_inclusion: string | null
+          is_supporting_case: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          signal_id: string
+          case_id: string
+          org_id: string
+          included_at?: string
+          included_by: string
+          case_number_at_inclusion?: string | null
+          meddra_term_at_inclusion?: string | null
+          meddra_version_at_inclusion?: string | null
+          seriousness_at_inclusion?: string | null
+          outcome_at_inclusion?: string | null
+          is_supporting_case?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          signal_id?: string
+          case_id?: string
+          org_id?: string
+          included_at?: string
+          included_by?: string
+          case_number_at_inclusion?: string | null
+          meddra_term_at_inclusion?: string | null
+          meddra_version_at_inclusion?: string | null
+          seriousness_at_inclusion?: string | null
+          outcome_at_inclusion?: string | null
+          is_supporting_case?: boolean
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signal_cases_signal_id_fkey"
+            columns: ["signal_id"]
+            isOneToOne: false
+            referencedRelation: "signals"
             referencedColumns: ["id"]
           },
         ]
@@ -1111,7 +1439,7 @@ export type Database = {
         | "Submitted"
         | "Closed"
       seriousness: "Serious" | "Non-serious"
-      signal_status: "New" | "Under Validation" | "Confirmed" | "Refuted"
+      signal_status: "New" | "Under Validation" | "Under Assessment" | "Prioritized" | "Action Required" | "Confirmed" | "Refuted" | "Closed"
       wa_status: "New" | "Converted" | "Not Reportable"
     }
     CompositeTypes: {
@@ -1250,7 +1578,7 @@ export const Constants = {
         "Closed",
       ],
       seriousness: ["Serious", "Non-serious"],
-      signal_status: ["New", "Under Validation", "Confirmed", "Refuted"],
+      signal_status: ["New", "Under Validation", "Under Assessment", "Prioritized", "Action Required", "Confirmed", "Refuted", "Closed"],
       wa_status: ["New", "Converted", "Not Reportable"],
     },
   },

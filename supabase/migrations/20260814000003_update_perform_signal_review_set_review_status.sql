@@ -1,0 +1,138 @@
+-- Replace perform_signal_review to set review_status atomically when confirming/refuting a candidate
+CREATE OR REPLACE FUNCTION public.perform_signal_review(
+  p_signal_id uuid DEFAULT NULL,
+  p_candidate_id uuid DEFAULT NULL,
+  p_action text DEFAULT NULL,
+  p_notes text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_org uuid;
+  v_candidate record;
+  v_signal record;
+  v_new_signal_id uuid;
+  v_review_id uuid;
+  v_prev_status text;
+  cid text;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  IF p_candidate_id IS NOT NULL THEN
+    SELECT * INTO v_candidate FROM public.signal_candidates WHERE id = p_candidate_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Candidate not found'; END IF;
+    v_org := v_candidate.org_id;
+  ELSIF p_signal_id IS NOT NULL THEN
+    SELECT * INTO v_signal FROM public.signals WHERE id = p_signal_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Signal not found'; END IF;
+    v_org := v_signal.org_id;
+  ELSE
+    RAISE EXCEPTION 'Either p_signal_id or p_candidate_id must be provided';
+  END IF;
+
+  IF NOT public.is_manager() THEN
+    RAISE EXCEPTION 'Manager role required to perform review actions';
+  END IF;
+
+  PERFORM public.set_config('application.name', 'perform_signal_review');
+
+  BEGIN
+    IF lower(p_action) = 'confirm_candidate' THEN
+      IF v_candidate.meets_threshold IS NOT TRUE THEN
+        RAISE EXCEPTION 'Candidate does not meet statistical threshold';
+      END IF;
+      IF p_notes IS NULL OR trim(p_notes) = '' THEN
+        RAISE EXCEPTION 'Rationale (p_notes) required to confirm candidate';
+      END IF;
+
+      -- Create signal and include rationale in notes
+      INSERT INTO public.signals(org_id, signal_ref, product_name, meddra_term, case_count, status, detected_by_run_id, methodology, methodology_version, statistical_result, prr_value, ror_value, confirmed_by, confirmed_at, created_at, notes)
+      VALUES (v_candidate.org_id, concat('SIG-', to_char(now(), 'YYYYMMDD-HH24MI'), '-', left(gen_random_uuid()::text,8)), v_candidate.product_name, v_candidate.meddra_term, v_candidate.observed_count, 'Under Validation', v_candidate.run_id, v_candidate.calculation_method, NULL, jsonb_build_object('prr', v_candidate.prr_value, 'prr_ci_lower', v_candidate.prr_ci_lower, 'prr_ci_upper', v_candidate.prr_ci_upper, 'ror', v_candidate.ror_value), v_candidate.prr_value, v_candidate.ror_value, v_uid, now(), now(), p_notes)
+      RETURNING id INTO v_new_signal_id;
+
+      -- Snapshot supporting cases
+      FOR cid IN SELECT jsonb_array_elements_text(v_candidate.supporting_case_ids) LOOP
+        INSERT INTO public.signal_cases(signal_id, case_id, org_id, included_at, included_by, case_number_at_inclusion, meddra_term_at_inclusion, meddra_version_at_inclusion, seriousness_at_inclusion, outcome_at_inclusion, created_at)
+        SELECT v_new_signal_id, c.id, c.org_id, now(), v_uid, c.case_number, c.meddra_term, c.meddra_version, c.seriousness, c.outcome, now()
+        FROM public.cases c WHERE c.id = cid::uuid;
+      END LOOP;
+
+      -- Record review
+      INSERT INTO public.signal_reviews(signal_id, org_id, decision, notes, reviewer_id, created_at)
+      VALUES (v_new_signal_id, v_org, 'Confirmed Candidate', p_notes, v_uid, now())
+      RETURNING id INTO v_review_id;
+
+      -- Audit event
+      INSERT INTO public.case_audit_events(org_id, entity, entity_id, action, actor_id, actor_name, metadata, created_at)
+      VALUES (v_org, 'signal', v_new_signal_id, 'Candidate confirmed and signal created', v_uid, (SELECT full_name FROM public.profiles WHERE id = v_uid), jsonb_build_object('candidate_id', p_candidate_id, 'notes', p_notes), now());
+
+      -- Mark candidate review status and converted signal id (atomic)
+      UPDATE public.signal_candidates SET converted_to_signal_id = v_new_signal_id, review_status = 'Confirmed', updated_at = now() WHERE id = p_candidate_id;
+
+      RETURN jsonb_build_object('status','ok','action','confirm_candidate','signal_id',v_new_signal_id,'review_id',v_review_id);
+
+    ELSIF lower(p_action) = 'refute_candidate' THEN
+      IF p_notes IS NULL OR trim(p_notes) = '' THEN
+        RAISE EXCEPTION 'Rationale (p_notes) required to refute candidate';
+      END IF;
+      -- Mark candidate as refuted (do not create signal)
+      UPDATE public.signal_candidates SET review_status = 'Refuted', updated_at = now() WHERE id = p_candidate_id;
+      INSERT INTO public.signal_reviews(signal_id, org_id, decision, notes, reviewer_id, created_at)
+      VALUES (NULL, v_org, 'Refuted Candidate', p_notes, v_uid, now()) RETURNING id INTO v_review_id;
+
+      INSERT INTO public.case_audit_events(org_id, entity, entity_id, action, actor_id, actor_name, metadata, created_at)
+      VALUES (v_org, 'signal_candidate', p_candidate_id, 'Candidate refuted', v_uid, (SELECT full_name FROM public.profiles WHERE id = v_uid), jsonb_build_object('notes', p_notes), now());
+
+      RETURN jsonb_build_object('status','ok','action','refute_candidate','review_id',v_review_id);
+
+    ELSIF lower(p_action) IN ('transition_signal') THEN
+      SELECT * INTO v_signal FROM public.signals WHERE id = p_signal_id;
+      IF NOT FOUND THEN RAISE EXCEPTION 'Signal not found'; END IF;
+      v_prev_status := v_signal.status;
+      DECLARE v_target text := p_notes; BEGIN END;
+      IF v_target IS NULL THEN RAISE EXCEPTION 'Target state required in p_notes'; END IF;
+
+      -- Enforce allowed lifecycle transitions (same as before)
+      IF lower(v_prev_status) IN ('', 'new','detected') AND lower(v_target) NOT IN ('under validation') THEN
+        RAISE EXCEPTION 'Invalid transition from % to %', v_prev_status, v_target;
+      END IF;
+      IF lower(v_prev_status) = 'under validation' AND lower(v_target) NOT IN ('validated','refuted','under assessment') THEN
+        RAISE EXCEPTION 'Invalid transition from % to %', v_prev_status, v_target;
+      END IF;
+      IF lower(v_prev_status) = 'validated' AND lower(v_target) NOT IN ('prioritized','under assessment') THEN
+        RAISE EXCEPTION 'Invalid transition from % to %', v_prev_status, v_target;
+      END IF;
+      IF lower(v_prev_status) = 'prioritized' AND lower(v_target) NOT IN ('under assessment','action required') THEN
+        RAISE EXCEPTION 'Invalid transition from % to %', v_prev_status, v_target;
+      END IF;
+      IF lower(v_prev_status) = 'under assessment' AND lower(v_target) NOT IN ('action required','prioritized','closed') THEN
+        RAISE EXCEPTION 'Invalid transition from % to %', v_prev_status, v_target;
+      END IF;
+      IF lower(v_prev_status) = 'action required' AND lower(v_target) NOT IN ('closed','monitoring') THEN
+        RAISE EXCEPTION 'Invalid transition from % to %', v_prev_status, v_target;
+      END IF;
+
+      UPDATE public.signals SET status = v_target, updated_at = now() WHERE id = p_signal_id;
+      INSERT INTO public.signal_reviews(signal_id, org_id, decision, notes, reviewer_id, created_at)
+      VALUES (p_signal_id, v_org, concat('Transition: ', v_prev_status, ' -> ', v_target), p_notes, v_uid, now()) RETURNING id INTO v_review_id;
+
+      INSERT INTO public.case_audit_events(org_id, entity, entity_id, action, actor_id, actor_name, metadata, created_at)
+      VALUES (v_org, 'signal', p_signal_id, concat('Status changed ', v_prev_status, ' -> ', v_target), v_uid, (SELECT full_name FROM public.profiles WHERE id = v_uid), jsonb_build_object('previous_state', v_prev_status, 'new_state', v_target, 'notes', p_notes), now());
+
+      RETURN jsonb_build_object('status','ok','action','transition_signal','review_id',v_review_id,'new_state',v_target);
+
+    ELSE
+      RAISE EXCEPTION 'Unsupported action: %', p_action;
+    END IF;
+
+  EXCEPTION WHEN OTHERS THEN
+    RAISE;
+  END;
+END;
+$function$;
+
+GRANT EXECUTE ON FUNCTION public.perform_signal_review(uuid, uuid, text, text) TO authenticated;

@@ -30,7 +30,7 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function signIn(withEmail: string, withPassword: string) {
+  async function signIn(withEmail: string, withPassword: string, redirectTo?: string) {
     setBusy(true);
     setError(null);
     // Drop any previous user's session + cached data before authenticating.
@@ -54,7 +54,8 @@ function AuthPage() {
     }
     queryClient.removeQueries({ queryKey: ["session"] });
     setBusy(false);
-    navigate({ to: "/dashboard", replace: true });
+    // Navigate to role-specific dashboard if provided, otherwise default
+    navigate({ to: redirectTo || "/dashboard", replace: true });
   }
 
 
@@ -108,9 +109,9 @@ function AuthPage() {
         <div className="signin-accounts">
           <div className="signin-accounts-title">Test accounts · password: password123</div>
           {[
-            { role: "Field Associate", name: "A. Balogun", email: "field.rep@fidson.com" },
-            { role: "PV Coordinator", name: "T. Okafor", email: "pv.coordinator@fidson.com" },
-            { role: "PV Manager / QPPV", name: "F. Yusuf", email: "pv.manager@fidson.com" },
+            { role: "Field Associate", name: "A. Balogun", email: "field.rep@fidson.com", to: "/intake" },
+            { role: "PV Coordinator", name: "T. Okafor", email: "pv.coordinator@fidson.com", to: "/dashboard" },
+            { role: "PV Manager / QPPV", name: "F. Yusuf", email: "pv.manager@fidson.com", to: "/signals" },
           ].map((a) => (
             <button
               key={a.email}
@@ -120,7 +121,7 @@ function AuthPage() {
               onClick={() => {
                 setEmail(a.email);
                 setPassword("password123");
-                void signIn(a.email, "password123");
+                void signIn(a.email, "password123", (a as any).to);
               }}
             >
               <span className="signin-account-role">
